@@ -9,6 +9,7 @@ import {
 	defaultSettings,
 	defaultTechCards,
 } from '@/data/cmsDefaultSnapshots'
+import { mergeFresherBatches } from '@/utils/batchMerge'
 import type {
 	AdmissionBatch,
 	CarouselItem,
@@ -56,7 +57,7 @@ export const useCmsStore = defineStore('cms', () => {
 
 	const settings = ref<SiteSetting>(cachedData?.settings || defaultSettings)
 	const carousels = ref<CarouselItem[]>(cachedData?.carousels || defaultCarousels)
-	const batches = ref<AdmissionBatch[]>(cachedData?.batches || defaultBatches)
+	const batches = ref<AdmissionBatch[]>(mergeFresherBatches(cachedData?.batches || defaultBatches, defaultBatches))
 	const modules = ref<CurriculumModule[]>(cachedData?.modules || defaultModules)
 	const techCards = ref<TechCard[]>(cachedData?.techCards || defaultTechCards)
 	const facilities = ref<Facility[]>(cachedData?.facilities || defaultFacilities)
@@ -98,7 +99,7 @@ export const useCmsStore = defineStore('cms', () => {
 			try {
 				const latest = await api.getBatches()
 				if (Array.isArray(latest)) {
-					batches.value = latest
+					batches.value = mergeFresherBatches(latest, defaultBatches)
 					saveCache()
 				}
 			} catch (e) {
@@ -143,7 +144,7 @@ export const useCmsStore = defineStore('cms', () => {
 
 			if (settingsRes) settings.value = settingsRes
 			if (Array.isArray(carouselsRes)) carousels.value = carouselsRes
-			if (Array.isArray(batchesRes)) batches.value = batchesRes
+			if (Array.isArray(batchesRes)) batches.value = mergeFresherBatches(batchesRes, defaultBatches)
 			if (Array.isArray(modulesRes)) modules.value = modulesRes
 			if (Array.isArray(techCardsRes)) techCards.value = techCardsRes
 			if (Array.isArray(facilitiesRes)) facilities.value = facilitiesRes
