@@ -121,14 +121,41 @@ class AdminSyncEndpointTests(TestCase):
         _sync.assert_not_called()
 
     def test_non_staff_rejected(self, _sync):
-        User.objects.create_user("member", password="pw-12345678")
-        self.client.login(username="member", password="pw-12345678")
+        self.client.force_login(User.objects.create_user("member", password="pw-12345678"))
         self.assertEqual(self.client.post(self.URL).status_code, 403)
         _sync.assert_not_called()
 
     def test_staff_allowed(self, _sync):
-        User.objects.create_user("editor", password="pw-12345678", is_staff=True)
-        self.client.login(username="editor", password="pw-12345678")
+        self.client.force_login(User.objects.create_user("editor", password="pw-12345678", is_staff=True))
         res = self.client.post(self.URL)
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.json()["success"])
+
+
+
+class AdminLoginLockoutTests(TestCase):
+    """後台登入暴力破解防護：同一帳號連續失敗達上限即鎖定，正確密碼也無法登入"""
+
+    LOGIN_URL = "/admin/login/"
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        User.objects.create_superuser("boss", password="correct-horse-battery")
+
+    def attempt(self, password):
+        return self.client.post(self.LOGIN_URL, {"username": "boss", "password": password, "next": "/admin/"})
+
+    def test_success_before_limit(self):
+        for _ in range(3):
+            self.attempt("wrong")
+        res = self.attempt("correct-horse-battery")
+        self.assertEqual(res.status_code, 302)
+
+    def test_locked_after_limit(self):
+        from django.conf import settings
+        for _ in range(settings.AXES_FAILURE_LIMIT):
+            self.attempt("wrong")
+        res = self.attempt("correct-horse-battery")
+        self.assertEqual(res.status_code, 429)
+        self.assertNotIn("_auth_user_id", self.client.session)

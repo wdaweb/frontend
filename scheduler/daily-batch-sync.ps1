@@ -25,6 +25,10 @@ if (-not (Test-Path $Python)) { $Python = 'python' }
 Write-Log '===== 開始每日同步 ====='
 Set-Location $Server
 
+# 0. 套件與資料表跟上程式碼版本（requirements.txt 或 migration 有更新時，避免排程因缺套件而失敗）
+& $Python -m pip install -q --disable-pip-version-check -r requirements.txt 2>&1 | ForEach-Object { Write-Log ([string]$_) }
+& $Python -Xutf8 manage.py migrate --noinput 2>&1 | Where-Object { $_ -notmatch '^\s*(No migrations to apply|Operations to perform|Running migrations|Apply all migrations)' } | ForEach-Object { Write-Log ([string]$_) }
+
 # 1. 抓取台灣就業通（開機後網路可能尚未就緒，連線失敗最多重試 3 次，每次間隔 2 分鐘）
 $exitCode = 1
 for ($i = 1; $i -le 3; $i++) {

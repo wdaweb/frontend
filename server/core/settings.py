@@ -1,3 +1,4 @@
+from datetime import timedelta
 import os
 from pathlib import Path
 from django.urls import reverse_lazy
@@ -58,6 +59,7 @@ INSTALLED_APPS = [
     'cloudinary_storage',
     'cloudinary',
     'corsheaders',
+    'axes',
     'apps.cms',
     'apps.api',
 ]
@@ -73,7 +75,25 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # 後台登入失敗次數限制：須放在 MIDDLEWARE 最後
+    'axes.middleware.AxesMiddleware',
 ]
+
+# 後台登入暴力破解防護（django-axes）
+# 以「帳號」計算失敗次數：Render 位於反向代理後方，來源 IP 可被 X-Forwarded-For 偽造，不適合作為封鎖依據。
+# 同一帳號連續失敗 10 次即鎖定 30 分鐘；登入成功會重置計數。
+# 若管理員自己被鎖：等 30 分鐘，或在 Render 重新部署／重啟服務（SQLite 會重建，鎖定紀錄一併清除）。
+AUTHENTICATION_BACKENDS = [
+    'axes.backends.AxesStandaloneBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
+AXES_FAILURE_LIMIT = int(os.getenv('AXES_FAILURE_LIMIT', '10'))
+AXES_COOLOFF_TIME = timedelta(minutes=int(os.getenv('AXES_COOLOFF_MINUTES', '30')))
+AXES_LOCKOUT_PARAMETERS = ['username']
+AXES_RESET_ON_SUCCESS = True
+AXES_COOLOFF_MESSAGE = '登入失敗次數過多，此帳號已暫時鎖定 30 分鐘，請稍後再試。'
+# axes.W006 建議把 IP 納入鎖定條件；本站刻意只用帳號（理由見上方說明），以帳號鎖定時更換 User-Agent 或 Cookie 也無法繞過
+SILENCED_SYSTEM_CHECKS = ['axes.W006']
 
 ROOT_URLCONF = 'core.urls'
 
@@ -248,7 +268,7 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 31536000
     SECURE_CONTENT_TYPE_NOSNIFF = True
-    SILENCED_SYSTEM_CHECKS = ['security.W008']
+    SILENCED_SYSTEM_CHECKS = [*SILENCED_SYSTEM_CHECKS, 'security.W008']
 
 UNFOLD = {
     'SITE_TITLE': '泰山職訓－前端網頁技術與AI應用',
