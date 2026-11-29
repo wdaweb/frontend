@@ -108,3 +108,6 @@ fullstack-agents-starter.zip
 tools/
 
 
+
+# 每日排程同步紀錄（scheduler/daily-batch-sync.ps1）
+scheduler/logs/

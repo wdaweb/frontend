@@ -433,3 +433,68 @@ class TlsFallbackTests(TestCase):
         with mock.patch.object(batch_sync, "_build_opener", side_effect=fake_build):
             self.assertEqual(batch_sync.get_session_and_token(), (None, None))
         self.assertEqual(calls, [True])
+
+
+class DailyBatchSyncTests(TestCase):
+    """每日排程只更新期別：備份檔其他資料與格式不變，無變更時不寫檔"""
+
+    CAROUSEL = {"model": "cms.carousel", "pk": 1, "fields": {"title": "主視覺", "subtitle": "中文不跳脫"}}
+
+    def write_backup(self, tmp, batch_fields):
+        from apps.cms.services.deploy_snapshot import format_fixture
+        path = Path(tmp) / "cms_data_backup.json"
+        objects = [self.CAROUSEL, {"model": "cms.admissionbatch", "pk": 1, "fields": batch_fields}]
+        path.write_text(format_fixture(objects).replace("\n", "\r\n"), encoding="utf-8", newline="")
+        return path
+
+    def test_backup_only_batches_replaced(self):
+        from apps.cms.services.deploy_snapshot import update_backup_batches
+        batch = make_batch(applicants_count=5, last_synced_at=timezone.now())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write_backup(tmp, {"course_code": "159268", "applicants_count": 1})
+            self.assertTrue(update_backup_batches(str(path)))
+            raw = path.read_bytes().decode("utf-8")
+            self.assertIn("\r\n", raw)
+            data = json.loads(raw)
+            self.assertEqual(data[0], self.CAROUSEL)
+            self.assertEqual(data[1]["pk"], batch.pk)
+            self.assertEqual(data[1]["fields"]["applicants_count"], 5)
+            # 第二次執行沒有變更，不寫檔
+            self.assertFalse(update_backup_batches(str(path)))
+
+    def test_snapshot_block_updated_once(self):
+        from apps.cms.services.deploy_snapshot import update_snapshot_batches
+        make_batch(applicants_count=7, last_synced_at=datetime(2026, 11, 29, 13, 0, tzinfo=ZoneInfo("UTC")))
+        ts = "export const x = 1\n\nexport const defaultBatches: AdmissionBatch[] = [\n\t{\n\t\tid: 9,\n\t},\n]\n\nexport const y = 2\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cmsDefaultSnapshots.ts"
+            path.write_text(ts, encoding="utf-8")
+            self.assertTrue(update_snapshot_batches(str(path)))
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("applicants_count: 7,", text)
+            self.assertIn("last_synced_at: '2026-11-29T13:00:00Z',", text)
+            self.assertTrue(text.startswith("export const x = 1"))
+            self.assertTrue(text.endswith("export const y = 2\n"))
+            self.assertFalse(update_snapshot_batches(str(path)))
+
+    def test_command_exits_2_when_taiwanjobs_unreachable(self):
+        with mock.patch("apps.cms.management.commands.sync_batches_daily.fetch_live_batches",
+                        return_value=(None, "504")), \
+             mock.patch("apps.cms.management.commands.sync_batches_daily.update_backup_batches") as backup:
+            with self.assertRaises(SystemExit) as ctx:
+                call_command("sync_batches_daily")
+        self.assertEqual(ctx.exception.code, 2)
+        backup.assert_not_called()
+
+    def test_command_updates_batches(self):
+        detail = SyncAdmissionBatchesTests.detail("167125", applicants=4)
+        with mock.patch("apps.cms.management.commands.sync_batches_daily.fetch_live_batches",
+                        return_value=([detail], None)), \
+             mock.patch("apps.cms.management.commands.sync_batches_daily.update_backup_batches",
+                        return_value=True) as backup, \
+             mock.patch("apps.cms.management.commands.sync_batches_daily.update_snapshot_batches",
+                        return_value=True), \
+             mock.patch.dict("os.environ", {"CRON_SECRET_TOKEN": ""}):
+            call_command("sync_batches_daily")
+        backup.assert_called_once()
+        self.assertEqual(AdmissionBatch.objects.get(course_code="167125").applicants_count, 4)

@@ -61,10 +61,15 @@ describe('🚀 系統生命徵象冒煙測試 (Smoke & Sanity)', () => {
       expect(getStepStatus({ ...baseBatch, status_override: 'training' }, 4)).toBe('active')
       expect(getStepStatus({ ...baseBatch, status_override: 'ended' }, 5)).toBe('completed')
 
-      // 報名期間不顯示報名人數（不論是否剛同步），只顯示招訓規模
-      const enrolling = { ...baseBatch, status_override: 'open', last_synced_at: new Date().toISOString(), applicants_count: 3 }
-      expect(getApplicantsSummary(enrolling).countText).toBe('招訓 24 名')
-      expect(getApplicantsSummary(enrolling).detailText).toBe('即時報名人數以台灣就業通為準')
+      // 報名期間：有同步紀錄就顯示「截至 M/D 已報名 X 人」（日期以台灣時間計算），從未同步才顯示招訓規模
+      const enrolling = { ...baseBatch, status_override: 'open', last_synced_at: '2026-11-29T13:05:00Z', applicants_count: 3 }
+      expect(getApplicantsSummary(enrolling).countText).toBe('截至 11/29 已報名 3 人')
+      expect(getApplicantsSummary(enrolling).detailText).toBe('招訓 24 名 · 最新人數以台灣就業通為準')
+      const lateNight = { ...baseBatch, status_override: 'open', last_synced_at: '2026-11-29T16:30:00Z', applicants_count: 3 }
+      expect(getApplicantsSummary(lateNight).countText).toBe('截至 11/30 已報名 3 人')
+      const enrollingNeverSynced = { ...baseBatch, status_override: 'open', last_synced_at: null, applicants_count: 0 }
+      expect(getApplicantsSummary(enrollingNeverSynced).countText).toBe('招訓 24 名')
+      expect(getApplicantsSummary(enrollingNeverSynced).detailText).toBe('即時報名人數以台灣就業通為準')
       // 報名截止後（甄試／訓練／結訓）：同步時間晚於截止日才顯示累計報名人數
       // enroll_end_date 2027-02-16 → 台灣時間 2/16 23:59:59 = 2027-02-16T15:59:59Z
       const finalSynced = { ...baseBatch, status_override: 'training', applicants_count: 30, last_synced_at: '2027-02-16T16:00:00Z' }
