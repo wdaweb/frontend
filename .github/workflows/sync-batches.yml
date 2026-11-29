@@ -1,13 +1,11 @@
 name: Scheduled TaiwanJobs Batch Sync
 
-# 每天定時自動同步台灣就業通最新期別資訊
+# 觸發 Render 後端同步台灣就業通期別資訊（僅保留手動執行）
+# 2026-11-29 起停用定時執行：台灣就業通阻擋海外 IP（504），Render 與 GitHub Actions 都抓不到；
+# 報名人數改由本機 Windows 工作排程（scheduler/daily-batch-sync.ps1）每天 21:00 同步。
+# 保留手動執行，供日後測試台灣就業通是否開放海外連線。
 on:
-  schedule:
-    # 台灣時間 08:00 (UTC 00:00)
-    - cron: '0 0 * * *'
-    # 台灣時間 17:00 (UTC 09:00)
-    - cron: '0 9 * * *'
-  workflow_dispatch: # 支援在 GitHub 網頁 Actions 介面手動隨時觸發測試
+  workflow_dispatch: # 在 GitHub 網頁 Actions 介面手動觸發
 
 concurrency:
   group: 'taiwanjobs-sync'
