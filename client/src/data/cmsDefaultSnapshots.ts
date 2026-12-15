@@ -88,7 +88,7 @@ export const defaultBatches: AdmissionBatch[] = [
 		status_override: 'auto',
 		click_count: 0,
 		sort_order: 1,
-		last_synced_at: '2026-12-14T13:00:17Z',
+		last_synced_at: '2026-12-15T13:00:30Z',
 	},
 	{
 		id: 2,
